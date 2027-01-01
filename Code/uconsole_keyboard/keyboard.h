@@ -19,8 +19,11 @@
 
 #define MATRIX_KEYS 64 // 8*8
 
-#ifndef DEBOUNCE
-#   define DEBOUNCE 20
+#ifndef DEBOUNCE_LOCKOUT_MS
+/* Per-key eager lockout. A full matrix scan takes 8 x 700 us = 5.6 ms,
+ * so 5 ms would expire before the same key is scanned again; 10 ms
+ * ignores roughly two scans of that key without delaying other keys. */
+#   define DEBOUNCE_LOCKOUT_MS 10
 #endif
 
 enum SKEYS {

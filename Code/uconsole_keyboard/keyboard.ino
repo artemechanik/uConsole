@@ -1,15 +1,14 @@
 #include "keyboard.h"
 #include "helper.h"
 
-KEY_DEB keyboard_debouncing;
-
 uint8_t matrix_rows[ MATRIX_ROWS ]= {ROW1,ROW2,ROW3,ROW4,ROW5,ROW6,ROW7,ROW8};
 uint8_t matrix_cols[ MATRIX_COLS ] = {COL1,COL2,COL3,COL4,COL5,COL6,COL7,COL8};
 
 /* matrix state(1:on, 0:off) */
 static uint8_t matrix[MATRIX_ROWS];
-static uint8_t matrix_debouncing[MATRIX_COLS];
+static uint8_t matrix_raw[MATRIX_COLS];
 static uint8_t matrix_prev[MATRIX_ROWS];
+static uint32_t key_lockout_until[MATRIX_KEYS];
 
 uint8_t read_kbd_io(uint8_t io) {
 
@@ -62,8 +61,11 @@ void matrix_init() {
   
   for (uint8_t i=0; i < MATRIX_ROWS; i++) {
     matrix[i] = 0;
-    matrix_debouncing[i] = 0;
+    matrix_raw[i] = 0;
     matrix_prev[i] = 0;
+  }
+  for (uint8_t i=0; i < MATRIX_KEYS; i++) {
+    key_lockout_until[i] = 0;
   }
  
   
@@ -102,25 +104,24 @@ uint8_t matrix_scan(void) {
     digitalWrite(matrix_cols[col],LOW);
 #endif
 
-    if (matrix_debouncing[col] != data) {
-      matrix_debouncing[col] = data;
-      keyboard_debouncing.deing = true;
-      keyboard_debouncing.de_time = millis();
-    }
-  }
+    matrix_raw[col] = data;
 
-  if (keyboard_debouncing.deing == true  &&  ( (millis() - keyboard_debouncing.de_time) > DEBOUNCE )) {
+    /* Per-key eager debounce (QMK sym_eager_pk style): report the first
+     * change of each key immediately, then ignore further changes of
+     * that same key for DEBOUNCE_LOCKOUT_MS. Other keys are unaffected.
+     * If the raw state still differs after the lockout, the next scan
+     * commits it, so a release can no longer be lost indefinitely. */
+    uint32_t now = millis();
     for (int row = 0; row < MATRIX_ROWS; row++) {
-            
-      matrix[row] = 0;
-      for (int col = 0; col < MATRIX_COLS; col++) {
-        matrix[row] |= ((matrix_debouncing[col] & (1 << row) ? 1 : 0) << col);
+      uint8_t raw_on = (data >> row) & 1;
+      uint8_t committed_on = (matrix[row] >> col) & 1;
+      uint8_t key = row * MATRIX_COLS + col;
+      if (raw_on != committed_on &&
+          (int32_t)(now - key_lockout_until[key]) >= 0) {
+        matrix[row] ^= (1 << col);
+        key_lockout_until[key] = now + DEBOUNCE_LOCKOUT_MS;
       }
-     }
-    keyboard_debouncing.deing = false;
-    
-  }else{
-    delay(1);
+    }
   }
   
   return 1;
@@ -196,7 +197,5 @@ void keyboard_task(DEVTERM*dv)
 
 void keyboard_init(DEVTERM*){
   matrix_init();
-  keyboard_debouncing.deing=false;
-  keyboard_debouncing.de_time = 0;
   
 }

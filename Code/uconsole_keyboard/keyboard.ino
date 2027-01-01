@@ -8,7 +8,8 @@ uint8_t matrix_cols[ MATRIX_COLS ] = {COL1,COL2,COL3,COL4,COL5,COL6,COL7,COL8};
 static uint8_t matrix[MATRIX_ROWS];
 static uint8_t matrix_raw[MATRIX_COLS];
 static uint8_t matrix_prev[MATRIX_ROWS];
-static uint32_t key_lockout_until[MATRIX_KEYS];
+static uint32_t key_release_since[MATRIX_KEYS];
+static uint8_t key_release_pending[MATRIX_KEYS];
 
 uint8_t read_kbd_io(uint8_t io) {
 
@@ -65,7 +66,8 @@ void matrix_init() {
     matrix_prev[i] = 0;
   }
   for (uint8_t i=0; i < MATRIX_KEYS; i++) {
-    key_lockout_until[i] = 0;
+    key_release_since[i] = 0;
+    key_release_pending[i] = 0;
   }
  
   
@@ -106,20 +108,32 @@ uint8_t matrix_scan(void) {
 
     matrix_raw[col] = data;
 
-    /* Per-key eager debounce (QMK sym_eager_pk style): report the first
-     * change of each key immediately, then ignore further changes of
-     * that same key for DEBOUNCE_LOCKOUT_MS. Other keys are unaffected.
-     * If the raw state still differs after the lockout, the next scan
-     * commits it, so a release can no longer be lost indefinitely. */
+    /* Asymmetric per-key debounce (QMK asym_eager_defer_pk style):
+     * a press commits on the first scan that sees the contact closed,
+     * so fast typing never waits. A release commits only once the
+     * contact has read open continuously for DEBOUNCE_RELEASE_MS;
+     * flicker back to closed during that window just restarts the
+     * stability timer while the key stays committed as pressed, so
+     * bounce can neither duplicate the key nor re-press it after the
+     * release and leave it stuck. Other keys are unaffected. */
     uint32_t now = millis();
     for (int row = 0; row < MATRIX_ROWS; row++) {
       uint8_t raw_on = (data >> row) & 1;
       uint8_t committed_on = (matrix[row] >> col) & 1;
       uint8_t key = row * MATRIX_COLS + col;
-      if (raw_on != committed_on &&
-          (int32_t)(now - key_lockout_until[key]) >= 0) {
-        matrix[row] ^= (1 << col);
-        key_lockout_until[key] = now + DEBOUNCE_LOCKOUT_MS;
+      if (raw_on && !committed_on) {
+        matrix[row] |= (1 << col);
+        key_release_pending[key] = 0;
+      } else if (!raw_on && committed_on) {
+        if (!key_release_pending[key]) {
+          key_release_pending[key] = 1;
+          key_release_since[key] = now;
+        } else if ((int32_t)(now - key_release_since[key]) >= DEBOUNCE_RELEASE_MS) {
+          matrix[row] &= ~(1 << col);
+          key_release_pending[key] = 0;
+        }
+      } else if (raw_on && committed_on) {
+        key_release_pending[key] = 0;
       }
     }
   }

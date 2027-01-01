@@ -5,6 +5,43 @@
 #include "state.h"
 
 #include <USBComposite.h>
+
+// HIDMouse with an extra AC Pan (horizontal wheel) byte at the end of the
+// report. The stock HIDMouse report is buttons/X/Y/wheel only, so horizontal
+// scrolling needs this class plus the matching descriptor field in
+// uconsole_keyboard.ino. Button handling mirrors HIDMouse exactly.
+class HIDMousePan : public HIDReporter {
+  protected:
+    uint8_t _buttons;
+    uint8_t reportBuffer[6];
+    void buttons(uint8_t b) {
+      if (b != _buttons) {
+        _buttons = b;
+        move(0, 0, 0, 0);
+      }
+    }
+  public:
+    HIDMousePan(USBHID& HID, uint8_t reportID=HID_MOUSE_REPORT_ID)
+      : HIDReporter(HID, hidReportMouse, reportBuffer, sizeof(reportBuffer), reportID), _buttons(0) {}
+    void move(signed char x, signed char y, signed char wheel = 0, signed char pan = 0) {
+      reportBuffer[1] = _buttons;
+      reportBuffer[2] = x;
+      reportBuffer[3] = y;
+      reportBuffer[4] = wheel;
+      reportBuffer[5] = pan;
+      sendReport();
+    }
+    void click(uint8_t b = MOUSE_LEFT) {
+      _buttons = b;
+      move(0, 0, 0, 0);
+      _buttons = 0;
+      move(0, 0, 0, 0);
+    }
+    void press(uint8_t b = MOUSE_LEFT) { buttons(_buttons | b); }
+    void release(uint8_t b = MOUSE_LEFT) { buttons(_buttons & ~b); }
+    bool isPressed(uint8_t b = MOUSE_ALL) { return (b & _buttons) > 0; }
+};
+
 typedef struct key_debouncing{
 
   bool deing;//debouncing
@@ -42,7 +79,7 @@ typedef struct keyboard_state{
 class DEVTERM {
   public:
     HIDKeyboard *Keyboard;
-    HIDMouse *Mouse; 
+    HIDMousePan *Mouse;
     HIDJoystick *Joystick;
     HIDConsumer *Consumer;
     KEYBOARD_STATE Keyboard_state;

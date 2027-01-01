@@ -15,7 +15,14 @@ const uint8_t reportDescription[] = {
    HID_CONSUMER_REPORT_DESCRIPTOR(),
    HID_KEYBOARD_REPORT_DESCRIPTOR(),
    HID_JOYSTICK_REPORT_DESCRIPTOR(),
-   HID_MOUSE_REPORT_DESCRIPTOR()
+   HID_MOUSE_REPORT_DESCRIPTOR(HID_MOUSE_REPORT_ID,
+      0x05, 0x0c,        /* USAGE_PAGE (Consumer) */
+      0x0a, 0x38, 0x02,  /* USAGE (AC Pan) */
+      0x15, 0x81,        /* LOGICAL_MINIMUM (-127) */
+      0x25, 0x7f,        /* LOGICAL_MAXIMUM (127) */
+      0x75, 0x08,        /* REPORT_SIZE (8) */
+      0x95, 0x01,        /* REPORT_COUNT (1) */
+      0x81, 0x06)        /* INPUT (Data,Var,Rel) */
 };
 
 static const uint32_t LOOP_INTERVAL_MS = 0;
@@ -31,7 +38,7 @@ void setup() {
   
   dev_term.Keyboard = new HIDKeyboard(HID);
   dev_term.Joystick = new HIDJoystick(HID);
-  dev_term.Mouse    = new HIDMouse(HID);
+  dev_term.Mouse    = new HIDMousePan(HID);
   dev_term.Consumer = new HIDConsumer(HID);
 
   dev_term.Keyboard->setAdjustForHostCapsLock(false);

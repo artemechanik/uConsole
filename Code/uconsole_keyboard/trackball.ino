@@ -31,6 +31,7 @@ static Glider glider[AXIS_NUM];
 
 static const int8_t WHEEL_DENOM = 2;
 static int8_t wheelBuffer;
+static int8_t wheelBufferX;
 
 static float rateToVelocityCurve(float input) {
   return std::fabs(input) / 30;
@@ -68,7 +69,7 @@ static void interrupt( ) {
 }
  
 void trackball_task(DEVTERM*dv) {
-  int8_t x = 0, y = 0, w = 0;
+  int8_t x = 0, y = 0, w = 0, h = 0;
   noInterrupts();
   //const auto mode = dv->state->moveTrackball();
   //https://forum.clockworkpi.com/t/uconsole-trackball-as-scrolling-wheel-temporary-solution/11032/3
@@ -79,6 +80,7 @@ void trackball_task(DEVTERM*dv) {
     rateMeter[AXIS_X].expire();
     rateMeter[AXIS_Y].expire();
     wheelBuffer = 0;
+    wheelBufferX = 0;
   }
   else {
     rateMeter[AXIS_X].tick(dv->delta);
@@ -105,7 +107,10 @@ void trackball_task(DEVTERM*dv) {
       wheelBuffer += distances[AXIS_Y];
       w = wheelBuffer / WHEEL_DENOM;
       wheelBuffer -= w * WHEEL_DENOM;
-      if(w != 0){
+      wheelBufferX += distances[AXIS_X];
+      h = wheelBufferX / WHEEL_DENOM;
+      wheelBufferX -= h * WHEEL_DENOM;
+      if(w != 0 || h != 0){
         dv->state->setScrolled();
       }
       break;
@@ -115,8 +120,8 @@ void trackball_task(DEVTERM*dv) {
   distances[AXIS_Y] = 0;
   interrupts();
 
-  if(x !=0 || y != 0 || -w!=0) {
-    dv->Mouse->move(x, y, -w);
+  if(x !=0 || y != 0 || w != 0 || h != 0) {
+    dv->Mouse->move(x, y, -w, h);
   }
  
 }
